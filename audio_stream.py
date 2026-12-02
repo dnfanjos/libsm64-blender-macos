@@ -1,7 +1,10 @@
+import platform
 import threading
 import ctypes as ct
 from enum import IntEnum
 from .sm64lib import SM64Library
+
+IS_WINDOWS = platform.system() == 'Windows'
 
 SAMPLE_RATE = 32000
 CHANNELS = 2
@@ -44,7 +47,7 @@ class AudioStreamState:
         self.playback_thread = None
 
 sm64: SM64Library = None
-winmm = ct.windll.winmm
+winmm = ct.windll.winmm if IS_WINDOWS else None
 _audio = None
 
 def tick_audio(audio):
@@ -90,7 +93,7 @@ def tick_audio(audio):
         else:
             audio.shutdown_event.wait(timeout=0.002)
 
-def start_audio_stream(sm64_lib):
+def _start_audio_stream_win(sm64_lib):
     global _audio, sm64
     
     if _audio and _audio.thread_running:
@@ -116,7 +119,7 @@ def start_audio_stream(sm64_lib):
 
     print("Audio thread is now running.")
 
-def stop_audio_stream():
+def _stop_audio_stream_win():
     global _audio, sm64
     
     print("Stopping audio thread...")
@@ -140,3 +143,123 @@ def stop_audio_stream():
     _audio = None
         
     print("Audio thread is now stopped.")
+
+
+
+# ---------------------------------------------------------------------------
+# SDL2 backend (macOS / Linux). Uses the SDL2 that the add-on already bundles
+# for controller input, in queue mode (no callback).
+# ---------------------------------------------------------------------------
+
+SDL_DESIRED_FRAMES = 1100   # same target libsm64's own test program uses
+SDL_MAX_QUEUED_FRAMES = 1100
+
+class SdlAudioState:
+    def __init__(self):
+        self.shutdown_event = threading.Event()
+        self.thread_running = False
+        self.device = 0
+        self.buffer = ct.create_string_buffer(MAX_BYTE_SIZE)
+        self.playback_thread = None
+
+def _tick_audio_sdl(audio, sdl):
+    global sm64
+
+    buffer_ptr = ct.cast(audio.buffer, ct.POINTER(ct.c_int16))
+    try:
+        import numpy as np
+        view = np.frombuffer(audio.buffer, dtype=np.int16)
+    except Exception:
+        np = None
+        view = None
+
+    while audio.thread_running and not audio.shutdown_event.is_set():
+        queued_frames = sdl.SDL_GetQueuedAudioSize(audio.device) // 4
+        if queued_frames >= SDL_MAX_QUEUED_FRAMES:
+            audio.shutdown_event.wait(timeout=0.002)
+            continue
+
+        samples_per_pass = sm64.audio_tick(queued_frames, SDL_DESIRED_FRAMES, buffer_ptr)
+        if samples_per_pass <= 0:
+            audio.shutdown_event.wait(timeout=0.002)
+            continue
+
+        total_elements = samples_per_pass * 4
+        total_bytes = total_elements * 2
+
+        # Halve the volume, same as the Windows path
+        if view is not None:
+            view[:total_elements] >>= 1
+        else:
+            for i in range(total_elements):
+                buffer_ptr[i] = buffer_ptr[i] >> 1
+
+        sdl.SDL_QueueAudio(audio.device, ct.cast(audio.buffer, ct.c_void_p), total_bytes)
+
+def _start_audio_stream_sdl(sm64_lib):
+    global _audio, sm64
+    from .lib import sdl2 as sdl
+
+    if _audio and _audio.thread_running:
+        return
+
+    if sdl.SDL_InitSubSystem(sdl.SDL_INIT_AUDIO) != 0:
+        print("Failed to init SDL audio:", sdl.SDL_GetError())
+        return
+
+    want = sdl.SDL_AudioSpec(SAMPLE_RATE, sdl.AUDIO_S16SYS, CHANNELS, 512)
+    have = sdl.SDL_AudioSpec(0, 0, 0, 0)
+    device = sdl.SDL_OpenAudioDevice(None, 0, ct.byref(want), ct.byref(have), 0)
+    if device == 0:
+        print("Failed to open SDL audio device:", sdl.SDL_GetError())
+        sdl.SDL_QuitSubSystem(sdl.SDL_INIT_AUDIO)
+        return
+
+    sm64 = sm64_lib
+    _audio = SdlAudioState()
+    _audio.device = device
+    _audio.thread_running = True
+    sdl.SDL_PauseAudioDevice(device, 0)
+
+    print("Launching SDL audio thread...")
+    _audio.playback_thread = threading.Thread(
+        target=_tick_audio_sdl, args=(_audio, sdl), daemon=True)
+    _audio.playback_thread.start()
+
+def _stop_audio_stream_sdl():
+    global _audio, sm64
+    from .lib import sdl2 as sdl
+
+    print("Stopping SDL audio thread...")
+    _audio.thread_running = False
+    _audio.shutdown_event.set()
+
+    if _audio.playback_thread and _audio.playback_thread.is_alive():
+        _audio.playback_thread.join(timeout=0.5)
+
+    if _audio.device:
+        sdl.SDL_ClearQueuedAudio(_audio.device)
+        sdl.SDL_CloseAudioDevice(_audio.device)
+    sdl.SDL_QuitSubSystem(sdl.SDL_INIT_AUDIO)
+
+    sm64 = None
+    _audio = None
+
+
+# ---------------------------------------------------------------------------
+# Public API (called from mario.py)
+# ---------------------------------------------------------------------------
+
+def start_audio_stream(sm64_lib):
+    if IS_WINDOWS:
+        _start_audio_stream_win(sm64_lib)
+    else:
+        _start_audio_stream_sdl(sm64_lib)
+
+def stop_audio_stream():
+    if _audio is None:
+        return
+    if IS_WINDOWS:
+        _stop_audio_stream_win()
+    else:
+        _stop_audio_stream_sdl()

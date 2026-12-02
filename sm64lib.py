@@ -7,8 +7,19 @@ from . import sm64_types
 class SM64Library:
     def __init__(self):
         self._this_path = os.path.dirname(os.path.realpath(__file__))
-        self._dll_name = 'sm64.dll' if platform.system() == 'Windows' else 'libsm64.so'
+        system = platform.system()
+        if system == 'Windows':
+            self._dll_name = 'sm64.dll'
+        elif system == 'Darwin':
+            self._dll_name = 'libsm64.dylib'
+        else:
+            self._dll_name = 'libsm64.so'
         self._dll_path = os.path.join(self._this_path, 'lib', self._dll_name)
+
+        if not os.path.exists(self._dll_path):
+            raise FileNotFoundError(
+                f"{self._dll_name} not found in {os.path.dirname(self._dll_path)}. "
+                "On macOS you must build it first: run build-libsm64-macos.sh (see README).")
 
         self._dll = ct.CDLL(self._dll_path)
 

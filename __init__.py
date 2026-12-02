@@ -194,7 +194,7 @@ class ConnectController_OT_Operator(bpy.types.Operator):
     _event = None
 
     def _init_sdl_controller(self):
-        sdl.SDL_SetHint(b"SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS", b"1")
+        sdl.SDL_SetHint(b"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", b"1")
         sdl.SDL_Init(sdl.SDL_INIT_JOYSTICK | sdl.SDL_INIT_GAMECONTROLLER)
         sdl.SDL_PumpEvents()
         
@@ -258,7 +258,7 @@ class ConnectController_OT_Operator(bpy.types.Operator):
         self._controller = self._init_sdl_controller()
         if not self._controller:
             self.report({'ERROR'}, "No compatible game controller found or failed to open.")
-            sdl.SDL_Quit()
+            sdl.SDL_QuitSubSystem(sdl.SDL_INIT_JOYSTICK | sdl.SDL_INIT_GAMECONTROLLER)
             return {'CANCELLED'}
 
         name = sdl.SDL_GameControllerName(self._controller)
@@ -280,7 +280,7 @@ class ConnectController_OT_Operator(bpy.types.Operator):
 
         self._reset_state()
         reset_controller_inputs()
-        sdl.SDL_Quit()
+        sdl.SDL_QuitSubSystem(sdl.SDL_INIT_JOYSTICK | sdl.SDL_INIT_GAMECONTROLLER)
 
 class OBJECT_OT_controller_bindings_popup_dialog(bpy.types.Operator):
     """Open a simple popup dialog"""

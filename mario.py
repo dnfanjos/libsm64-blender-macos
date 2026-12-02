@@ -20,8 +20,7 @@ from . surface_terrains import SurfaceTypes
 
 from .sm64lib import SM64Library
 
-if platform.system() == 'Windows':
-    from . input_reader import sample_input_reader
+from . input_reader import sample_input_reader
 
 origin_offset = mathutils.Vector((0.0, 0.0, 0.0))
 
