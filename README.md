@@ -28,7 +28,7 @@ Windows and macOS are supported (macOS port: SDL2 audio backend, `libsm64.dylib`
 
 **macOS:** the zip in this folder already contains an Apple Silicon `lib/libsm64.dylib` cross-compiled from upstream libsm64. If you would rather build it yourself (universal arm64 + x86_64), install the Xcode command line tools and run `./build-libsm64-macos.sh`, then `./build-zip.sh`. If Blender refuses to load a library with a code-signature error, run `codesign --force --sign - lib/*.dylib` and `xattr -dr com.apple.quarantine lib`.
 
-Download the latest release zip [from here](https://github.com/libsm64/libsm64-blender/releases). In Blender, go to Edit -> Preferences -> Add-Ons and click the "Install" button to install the plugin from the zip file. Find the libsm64-blender addon in the addon list and enable it. If it does not show up, go to Edit -> Preferences -> Save&Load and make sure 'Auto Run Python Scripts' is enabled.
+Download the latest release zip [from here](https://github.com/dnfanjos/libsm64-blender-macos/releases/tag/1.0-macOS). In Blender, go to Edit -> Preferences -> Add-Ons and click the "Install" button to install the plugin from the zip file. Find the libsm64-blender addon in the addon list and enable it. If it does not show up, go to Edit -> Preferences -> Save&Load and make sure 'Auto Run Python Scripts' is enabled.
 
 ### Usage
 You can use a XInput controller or a keyboard to control Mario. With the add-on enabled there should be a LibSM64 tab in the properties sidebar. Browse to an unmodified SM64 US z64 ROM, and then click the "Insert Mario" button to insert a controllable Mario at the 3D cursor location. To stop the simulation just delete the "LibSM64 Mario" object from the scene.
